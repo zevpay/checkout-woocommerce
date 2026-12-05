@@ -106,6 +106,7 @@ Create a merchant account at [zevpaycheckout.com](https://zevpaycheckout.com), c
 * Security: the pay-for-order page only loads payment details for visitors holding the order key
 * Fix: inline checkout no longer shows "Missing payment reference" after a successful payment
 * Fix: an order is never marked paid when the payment amount can't be confirmed
+* Thanks to kta1kri (https://github.com/kta1kri) for responsibly reporting the payment verification issue
 
 = 1.0.0 =
 * Initial release
