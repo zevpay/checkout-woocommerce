@@ -4,15 +4,15 @@ Tags: payments, payment gateway, nigeria, bank transfer, woocommerce
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Accept payments via bank transfer, PayID, and card with ZevPay Checkout.
+Accept bank transfer, PayID, card, PalmPay, mobile money and crypto payments with ZevPay Checkout.
 
 == Description ==
 
-ZevPay Checkout for WooCommerce lets your customers pay using bank transfer, PayID, and card, directly from your WooCommerce store.
+ZevPay Checkout for WooCommerce lets your customers pay using bank transfer, PayID, card, PalmPay, mobile money or crypto, directly from your WooCommerce store, in naira and other African currencies.
 
 **Two checkout modes:**
 
@@ -22,7 +22,8 @@ ZevPay Checkout for WooCommerce lets your customers pay using bank transfer, Pay
 **Features:**
 
 * Simple setup, just enter your API keys
-* Supports bank transfer, PayID, and card payments
+* Supports bank transfer, PayID, card, PalmPay, mobile money and crypto payments
+* Prices in NGN, USD, KES, GHS, TZS, ZMW, MWK, MZN, CDF, XOF, XAF, UGX and RWF
 * Choose which payment methods to offer, or use your ZevPay Dashboard settings
 * WooCommerce Blocks support
 * HPOS (High-Performance Order Storage) compatible
@@ -66,7 +67,7 @@ These services are operated by ZevPay: [Terms of Service](https://www.zevpaychec
 
 = What currencies are supported? =
 
-ZevPay Checkout currently supports Nigerian Naira (NGN) only.
+NGN, USD, KES, GHS, TZS, ZMW, MWK, MZN, CDF, XOF, XAF, UGX and RWF. Naira checkouts use local methods (bank transfer, PayID, card, PalmPay). Other currencies are collected by mobile money or crypto, so the matching method must be enabled on your ZevPay account.
 
 = What is the difference between Inline and Standard checkout? =
 
@@ -74,7 +75,7 @@ ZevPay Checkout currently supports Nigerian Naira (NGN) only.
 
 = Can I choose which payment methods to show? =
 
-Yes. In the plugin settings, you can select specific methods (bank transfer, PayID, card) or leave it empty to use whatever you configured in your ZevPay Dashboard.
+Yes. In the plugin settings, you can select specific methods (bank transfer, PayID, card, PalmPay, mobile money, crypto) and narrow crypto to specific assets, or leave it empty to use whatever you configured in your ZevPay Dashboard.
 
 = Do I need to set up webhooks? =
 
@@ -97,6 +98,15 @@ Create a merchant account at [zevpaycheckout.com](https://zevpaycheckout.com), c
 
 == Changelog ==
 
+= 1.1.0 =
+* New: multi-currency support (NGN, USD, KES, GHS, TZS, ZMW, MWK, MZN, CDF, XOF, XAF, UGX, RWF), with correct amounts for zero-decimal currencies
+* New: PalmPay, mobile money and crypto payment methods, plus an optional crypto asset filter
+* Fix: inline checkout now offers every method enabled on your ZevPay account when no methods are selected, and honours a Bank Transfer selection
+* Security: a payment is only accepted for the order it was made for. Inline checkout now verifies by the order's own reference on the server and never trusts a session id from the browser
+* Security: the pay-for-order page only loads payment details for visitors holding the order key
+* Fix: inline checkout no longer shows "Missing payment reference" after a successful payment
+* Fix: an order is never marked paid when the payment amount can't be confirmed
+
 = 1.0.0 =
 * Initial release
 * Inline modal and standard (redirect) checkout modes
@@ -106,6 +116,9 @@ Create a merchant account at [zevpaycheckout.com](https://zevpaycheckout.com), c
 * HPOS compatibility
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Security release with new currencies and payment methods. Please update: fixes a payment verification issue in inline checkout.
 
 = 1.0.0 =
 Initial release of ZevPay Checkout for WooCommerce.

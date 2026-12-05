@@ -93,7 +93,7 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 	public function __construct() {
 		$this->id                 = 'zevpay_checkout';
 		$this->method_title       = __( 'ZevPay Checkout', 'zevpay-checkout-for-woocommerce' );
-		$this->method_description = __( 'Accept bank transfer, PayID, and card payments with ZevPay Checkout.', 'zevpay-checkout-for-woocommerce' );
+		$this->method_description = __( 'Accept bank transfer, PayID, card, PalmPay, mobile money and crypto payments with ZevPay Checkout.', 'zevpay-checkout-for-woocommerce' );
 		$this->has_fields         = false;
 		$this->supports           = array( 'products' );
 		$this->icon               = ZEVPAY_CHECKOUT_URL . '/assets/images/zevpay-icon.png';
@@ -234,7 +234,17 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 					'bank_transfer' => __( 'Bank Transfer', 'zevpay-checkout-for-woocommerce' ),
 					'payid'         => __( 'PayID', 'zevpay-checkout-for-woocommerce' ),
 					'card'          => __( 'Card', 'zevpay-checkout-for-woocommerce' ),
+					'palmpay'       => __( 'PalmPay', 'zevpay-checkout-for-woocommerce' ),
+					'mobile_money'  => __( 'Mobile Money', 'zevpay-checkout-for-woocommerce' ),
+					'crypto'        => __( 'Crypto (stablecoins)', 'zevpay-checkout-for-woocommerce' ),
 				),
+			),
+			'crypto_assets'        => array(
+				'title'       => __( 'Crypto Assets', 'zevpay-checkout-for-woocommerce' ),
+				'type'        => 'text',
+				'description' => __( 'Optional. Comma-separated assets to offer when crypto is available, e.g. USDT:TRON, USDC. Leave empty to offer every asset your API key accepts.', 'zevpay-checkout-for-woocommerce' ),
+				'default'     => '',
+				'placeholder' => 'USDT:TRON, USDC',
 			),
 			'pass_order_details'   => array(
 				'title'       => __( 'Pass Order Details', 'zevpay-checkout-for-woocommerce' ),
@@ -290,12 +300,136 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			);
 		}
 
-		if ( ZEVPAY_CHECKOUT_SUPPORTED_CURRENCY !== get_woocommerce_currency() ) {
+		$currency = get_woocommerce_currency();
+
+		if ( ! self::is_supported_currency( $currency ) ) {
 			printf(
 				'<div class="error"><p>%s</p></div>',
-				esc_html__( 'ZevPay Checkout only supports Nigerian Naira (NGN). Update your store currency to enable the gateway.', 'zevpay-checkout-for-woocommerce' )
+				esc_html(
+					sprintf(
+						/* translators: 1: store currency code, 2: list of supported currency codes. */
+						__( 'ZevPay Checkout does not support your store currency (%1$s). Supported currencies: %2$s.', 'zevpay-checkout-for-woocommerce' ),
+						$currency,
+						implode( ', ', array_keys( self::supported_currencies() ) )
+					)
+				)
+			);
+		} elseif ( 'NGN' !== $currency ) {
+			printf(
+				'<div class="notice notice-info"><p>%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %s: store currency code. */
+						__( 'ZevPay Checkout: %s payments are collected by mobile money or crypto. Make sure the matching method is enabled on your ZevPay account.', 'zevpay-checkout-for-woocommerce' ),
+						$currency
+					)
+				)
 			);
 		}
+	}
+
+	/**
+	 * Currencies a checkout can be priced in, with their ISO 4217 minor-unit
+	 * exponent. Amounts are sent to ZevPay in minor units, so XOF/XAF/UGX/RWF
+	 * (no minor unit) are sent as whole units, never multiplied by 100.
+	 *
+	 * @return array<string,int>
+	 */
+	public static function supported_currencies() {
+		return array(
+			'NGN' => 2,
+			'USD' => 2,
+			'KES' => 2,
+			'GHS' => 2,
+			'TZS' => 2,
+			'ZMW' => 2,
+			'MWK' => 2,
+			'MZN' => 2,
+			'CDF' => 2,
+			'XOF' => 0,
+			'XAF' => 0,
+			'UGX' => 0,
+			'RWF' => 0,
+		);
+	}
+
+	/**
+	 * Whether ZevPay can price a checkout in this currency.
+	 *
+	 * @param string $currency ISO currency code.
+	 * @return bool
+	 */
+	public static function is_supported_currency( $currency ) {
+		return array_key_exists( strtoupper( (string) $currency ), self::supported_currencies() );
+	}
+
+	/**
+	 * Convert a major-unit amount (e.g. an order total) to minor units.
+	 *
+	 * @param float|string $amount   Amount in major units.
+	 * @param string       $currency ISO currency code.
+	 * @return int
+	 */
+	public static function to_minor( $amount, $currency ) {
+		$currencies = self::supported_currencies();
+		$code       = strtoupper( (string) $currency );
+		$decimals   = isset( $currencies[ $code ] ) ? $currencies[ $code ] : 2;
+
+		return (int) round( (float) $amount * pow( 10, $decimals ) );
+	}
+
+	/**
+	 * Crypto assets the merchant narrowed the checkout to, if any.
+	 *
+	 * @return string[]
+	 */
+	protected function crypto_assets() {
+		$raw    = (string) $this->get_option( 'crypto_assets', '' );
+		$assets = array();
+
+		foreach ( explode( ',', $raw ) as $asset ) {
+			$asset = strtoupper( trim( $asset ) );
+			if ( '' !== $asset && preg_match( '/^[A-Z0-9]{2,12}(:[A-Z0-9_-]{2,24})?$/', $asset ) ) {
+				$assets[] = $asset;
+			}
+		}
+
+		return array_values( array_unique( $assets ) );
+	}
+
+	/**
+	 * Payment methods for the inline SDK, or null to let the merchant's
+	 * ZevPay settings decide.
+	 *
+	 * The SDK names bank transfer "bank" and can only narrow to bank, PayID,
+	 * card and crypto. A selection including anything else (PalmPay, mobile
+	 * money) is not narrowed, so those methods are never hidden by mistake.
+	 *
+	 * @return string[]|null
+	 */
+	protected function inline_payment_methods() {
+		$selected = is_array( $this->payment_methods ) ? array_values( $this->payment_methods ) : array();
+
+		if ( empty( $selected ) ) {
+			return null;
+		}
+
+		$map    = array(
+			'bank_transfer' => 'bank',
+			'payid'         => 'payid',
+			'card'          => 'card',
+			'crypto'        => 'crypto',
+		);
+		$mapped = array();
+
+		foreach ( $selected as $method ) {
+			if ( ! isset( $map[ $method ] ) ) {
+				return null;
+			}
+			$mapped[] = $map[ $method ];
+		}
+
+		return $mapped;
 	}
 
 	/**
@@ -305,7 +439,7 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 	 */
 	public function is_available() {
 		$currency    = get_woocommerce_currency();
-		$currency_ok = ZEVPAY_CHECKOUT_SUPPORTED_CURRENCY === $currency;
+		$currency_ok = self::is_supported_currency( $currency );
 		$keys_ok     = ! empty( $this->public_key ) && ! empty( $this->secret_key );
 		$enabled     = 'yes' === $this->enabled;
 
@@ -379,12 +513,13 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 
 		$callback_url = WC()->api_request_url( 'zevpay_checkout_standard_callback' );
 
-		$amount_kobo = (int) round( $order->get_total() * 100 );
+		$currency     = $order->get_currency();
+		$amount_minor = self::to_minor( $order->get_total(), $currency );
 
 		$params = array(
-			'amount'       => $amount_kobo,
+			'amount'       => $amount_minor,
 			'email'        => $order->get_billing_email(),
-			'currency'     => 'NGN',
+			'currency'     => $currency,
 			'reference'    => $reference,
 			'callback_url' => add_query_arg(
 				array(
@@ -396,7 +531,12 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 		);
 
 		if ( ! empty( $this->payment_methods ) ) {
-			$params['payment_methods'] = $this->payment_methods;
+			$params['payment_methods'] = array_values( $this->payment_methods );
+		}
+
+		$crypto_assets = $this->crypto_assets();
+		if ( ! empty( $crypto_assets ) ) {
+			$params['crypto_assets'] = $crypto_assets;
 		}
 
 		if ( $this->pass_order_details ) {
@@ -415,7 +555,7 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 					'name'        => $item->get_name(),
 					'description' => $product ? wp_strip_all_tags( $product->get_short_description() ) : '',
 					'quantity'    => $item->get_quantity(),
-					'amount'      => (int) round( ( $item->get_total() / max( $item->get_quantity(), 1 ) ) * 100 ), // unit price in kobo
+					'amount'      => self::to_minor( $item->get_total() / max( $item->get_quantity(), 1 ), $currency ), // unit price in minor units
 				);
 			}
 			if ( ! empty( $line_items ) ) {
@@ -485,10 +625,19 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			return;
 		}
 
+		// Only the order's owner (who holds the order key from the
+		// order-pay link) gets the verification nonce and payment params.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The order key is the credential here.
+		$order_key = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
+
+		if ( ! $order_key || ! hash_equals( $order->get_order_key(), $order_key ) ) {
+			return;
+		}
+
 		$reference  = $this->ensure_order_reference( $order );
 		$order->save();
 
-		$amount_kobo = (int) round( $order->get_total() * 100 );
+		$amount_minor = self::to_minor( $order->get_total(), $order->get_currency() );
 
 		$metadata = array(
 			'order_id'  => $order->get_id(),
@@ -499,7 +648,7 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 
 		$params = array(
 			'publicKey'      => $this->public_key,
-			'amount'         => $amount_kobo,
+			'amount'         => $amount_minor,
 			'currency'       => $order->get_currency(),
 			'reference'      => $reference,
 			'email'          => $order->get_billing_email(),
@@ -513,7 +662,8 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			'orderUrl'       => $this->get_return_url( $order ),
 			'cancelUrl'      => $order->get_cancel_order_url(),
 			'payButtonText'  => __( 'Pay with ZevPay', 'zevpay-checkout-for-woocommerce' ),
-			'paymentMethods' => ! empty( $this->payment_methods ) ? $this->payment_methods : 'all',
+			'paymentMethods' => $this->inline_payment_methods(),
+			'cryptoAssets'   => $this->crypto_assets(),
 			'amountText'     => wc_price( $order->get_total(), array( 'currency' => $order->get_currency() ) ),
 		);
 
@@ -613,10 +763,8 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			$data = wp_unslash( $_REQUEST );
 		}
 
-		$session_id = isset( $data['session_id'] ) ? sanitize_text_field( $data['session_id'] ) : '';
-		$reference  = isset( $data['reference'] ) ? sanitize_text_field( $data['reference'] ) : '';
-		$order_id   = isset( $data['order_id'] ) ? absint( $data['order_id'] ) : 0;
-		$nonce      = isset( $data['nonce'] ) ? sanitize_text_field( $data['nonce'] ) : '';
+		$order_id = isset( $data['order_id'] ) ? absint( $data['order_id'] ) : 0;
+		$nonce    = isset( $data['nonce'] ) ? sanitize_text_field( $data['nonce'] ) : '';
 
 		if ( ! $order_id || ! wp_verify_nonce( $nonce, 'zevpay_checkout_verify_' . $order_id ) ) {
 			$this->log( 'Inline callback rejected: invalid nonce.' );
@@ -630,15 +778,24 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			wp_send_json_error( array( 'message' => __( 'Unable to verify this payment.', 'zevpay-checkout-for-woocommerce' ) ), 404 );
 		}
 
-		if ( ! $session_id && ! $reference ) {
-			$this->log( 'Inline callback rejected: no session_id or reference.' );
-			wp_send_json_error( array( 'message' => __( 'Missing payment reference.', 'zevpay-checkout-for-woocommerce' ) ), 400 );
+		// Already paid (e.g. the webhook got there first): nothing to verify.
+		if ( in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
+			wp_send_json_success( array( 'redirect' => $this->get_return_url( $order ) ) );
 		}
 
-		// Verify the session with the ZevPay API.
+		// Verify by the reference THIS order was given, never by a session id
+		// or reference from the browser: a client-supplied id could point at a
+		// session paid for a different order.
+		$order_reference = $order->get_meta( '_zevpay_checkout_reference' );
+
+		if ( ! $order_reference ) {
+			$this->log( sprintf( 'Inline callback rejected: order %d has no ZevPay reference.', $order_id ) );
+			wp_send_json_error( array( 'message' => __( 'Unable to verify this payment.', 'zevpay-checkout-for-woocommerce' ) ), 400 );
+		}
+
 		try {
 			$client   = $this->get_zevpay_client();
-			$response = $client->verify_session( $session_id );
+			$response = $client->verify_session( $order_reference );
 
 			$this->log( 'Inline verification response: ' . wp_json_encode( $response ) );
 
@@ -654,6 +811,11 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 
 			if ( is_wp_error( $finalize ) ) {
 				$this->log( 'Order finalization error: ' . $finalize->get_error_message() );
+
+				if ( 'zevpay_reference_mismatch' === $finalize->get_error_code() ) {
+					wp_send_json_error( array( 'message' => __( 'Unable to verify this payment.', 'zevpay-checkout-for-woocommerce' ) ), 409 );
+				}
+
 				wp_send_json_error( array( 'message' => __( 'Payment verified but the order could not be updated. Contact support.', 'zevpay-checkout-for-woocommerce' ) ), 500 );
 			}
 
@@ -775,13 +937,18 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			exit;
 		}
 
-		// Verify the session with the ZevPay API for extra safety.
-		$session_id = $order->get_meta( '_zevpay_checkout_session_id' );
+		// Confirm with the ZevPay API, by the session or reference stored on
+		// THIS order (inline orders only have the reference).
+		$lookup = $order->get_meta( '_zevpay_checkout_session_id' );
 
-		if ( $session_id ) {
+		if ( ! $lookup ) {
+			$lookup = $order->get_meta( '_zevpay_checkout_reference' );
+		}
+
+		if ( $lookup ) {
 			try {
 				$client   = $this->get_zevpay_client();
-				$response = $client->verify_session( $session_id );
+				$response = $client->verify_session( $lookup );
 
 				$session_data = $response;
 				$status       = isset( $session_data['status'] ) ? $session_data['status'] : '';
@@ -804,6 +971,14 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 
 		if ( is_wp_error( $finalize ) ) {
 			$this->log( 'Webhook: order update failed: ' . $finalize->get_error_message() );
+
+			// A payment for another order never becomes valid: don't ask for retries.
+			if ( 'zevpay_reference_mismatch' === $finalize->get_error_code() ) {
+				http_response_code( 200 );
+				echo 'Payment does not belong to this order';
+				exit;
+			}
+
 			http_response_code( 500 );
 			echo 'Order update failed';
 			exit;
@@ -863,27 +1038,40 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 
 		$reference = isset( $transaction['reference'] ) ? sanitize_text_field( $transaction['reference'] ) : '';
 
-		// Extract paid amount (the API may return it in different fields).
-		$paid_amount = 0;
-		foreach ( array( 'amount', 'amount_paid', 'amountKobo' ) as $field ) {
-			if ( ! empty( $transaction[ $field ] ) ) {
-				$paid_amount = (int) $transaction[ $field ];
-				break;
-			}
+		// The payment must belong to THIS order: its merchant_reference is
+		// the unique reference this order was given at checkout. Without
+		// this, one paid session could be replayed onto other orders.
+		$order_reference   = (string) $order->get_meta( '_zevpay_checkout_reference' );
+		$payment_reference = isset( $transaction['merchant_reference'] ) ? (string) $transaction['merchant_reference'] : '';
+
+		if ( '' === $order_reference || '' === $payment_reference || ! hash_equals( $order_reference, $payment_reference ) ) {
+			$this->log( sprintf( 'Reference mismatch for order %d. payment=%s expected=%s', $order->get_id(), $payment_reference, $order_reference ) );
+			return new WP_Error( 'zevpay_reference_mismatch', __( 'Payment does not belong to this order.', 'zevpay-checkout-for-woocommerce' ) );
 		}
 
-		$order_amount = (int) round( $order->get_total() * 100 );
+		$metadata = $this->parse_metadata( isset( $transaction['metadata'] ) ? $transaction['metadata'] : array() );
 
-		if ( ! $paid_amount ) {
-			$this->log( sprintf( 'No amount returned for order %d. Using order total.', $order->get_id() ) );
-			$paid_amount = $order_amount;
+		if ( isset( $metadata['order_id'] ) && absint( $metadata['order_id'] ) !== $order->get_id() ) {
+			$this->log( sprintf( 'Order id mismatch for order %d. metadata.order_id=%s', $order->get_id(), $metadata['order_id'] ) );
+			return new WP_Error( 'zevpay_reference_mismatch', __( 'Payment does not belong to this order.', 'zevpay-checkout-for-woocommerce' ) );
 		}
 
-		// Normalize: if paid_amount is in naira (1/100 of expected), convert to kobo.
-		if ( $paid_amount && $order_amount && $paid_amount !== $order_amount ) {
-			if ( $paid_amount * 100 === $order_amount ) {
-				$paid_amount *= 100;
-			}
+		// ZevPay reports amounts in kobo. No amount means we can't confirm
+		// what was paid, so refuse rather than assume the order total.
+		if ( ! isset( $transaction['amount'] ) || ! is_numeric( $transaction['amount'] ) ) {
+			$this->log( sprintf( 'No amount returned for order %d; not marking paid.', $order->get_id() ) );
+			return new WP_Error( 'zevpay_amount_missing', __( 'Payment amount could not be confirmed.', 'zevpay-checkout-for-woocommerce' ) );
+		}
+
+		$paid_amount  = (int) $transaction['amount'];
+		$order_amount = self::to_minor( $order->get_total(), $order->get_currency() );
+
+		$paid_currency = isset( $transaction['currency'] ) ? strtoupper( (string) $transaction['currency'] ) : '';
+
+		if ( '' !== $paid_currency && $paid_currency !== $order->get_currency() ) {
+			$order->update_status( 'on-hold', __( 'ZevPay payment currency differs from the order currency.', 'zevpay-checkout-for-woocommerce' ) );
+			$order->save();
+			return new WP_Error( 'zevpay_currency_mismatch', __( 'Payment currency mismatch.', 'zevpay-checkout-for-woocommerce' ) );
 		}
 
 		$order->set_transaction_id( $reference );
@@ -895,10 +1083,14 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 			return new WP_Error( 'zevpay_amount_mismatch', __( 'Payment amount mismatch.', 'zevpay-checkout-for-woocommerce' ) );
 		}
 
-		if ( $order->get_currency() !== ZEVPAY_CHECKOUT_SUPPORTED_CURRENCY ) {
+		if ( ! self::is_supported_currency( $order->get_currency() ) ) {
 			$order->update_status( 'on-hold', __( 'ZevPay payment currency differs from the order currency.', 'zevpay-checkout-for-woocommerce' ) );
 			$order->save();
 			return new WP_Error( 'zevpay_currency_mismatch', __( 'Payment currency mismatch.', 'zevpay-checkout-for-woocommerce' ) );
+		}
+
+		if ( ! empty( $transaction['session_id'] ) && ! $order->get_meta( '_zevpay_checkout_session_id' ) ) {
+			$order->update_meta_data( '_zevpay_checkout_session_id', sanitize_text_field( $transaction['session_id'] ) );
 		}
 
 		$order->update_meta_data( '_zevpay_checkout_transaction', wp_json_encode( $transaction ) );

@@ -1,12 +1,12 @@
 # ZevPay Checkout for WooCommerce
 
-Official WooCommerce payment gateway plugin for [ZevPay Checkout](https://docs.zevpaycheckout.com). Accept payments via bank transfer, PayID, and card.
+Official WooCommerce payment gateway plugin for [ZevPay Checkout](https://docs.zevpaycheckout.com). Accept bank transfer, PayID, card, PalmPay, mobile money and crypto payments, in NGN and other African currencies.
 
 ## Features
 
 - **Inline Modal** — Opens the ZevPay payment form in a modal overlay on your checkout page
 - **Standard (Redirect)** — Redirects customers to the ZevPay hosted checkout page
-- Configurable payment methods (bank transfer, PayID, card) or use your Dashboard settings
+- Configurable payment methods (bank transfer, PayID, card, PalmPay, mobile money, crypto) or use your Dashboard settings
 - Optional order details forwarding in standard mode
 - WooCommerce Blocks support
 - HPOS (High-Performance Order Storage) compatible

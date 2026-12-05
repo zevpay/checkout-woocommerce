@@ -82,6 +82,18 @@
 	/**
 	 * Open the ZevPay checkout modal.
 	 */
+	/**
+	 * wp_localize_script turns arrays into arrays or index-keyed objects
+	 * and null into "": normalise to a plain array of strings.
+	 */
+	function toList( value ) {
+		if ( ! value || typeof value === 'string' ) {
+			return [];
+		}
+		var list = Array.isArray( value ) ? value : Object.keys( value ).map( function( k ) { return value[ k ]; } );
+		return list.filter( function( v ) { return typeof v === 'string' && v; } );
+	}
+
 	function openCheckout() {
 		if ( typeof window.ZevPay === 'undefined' || typeof window.ZevPay.ZevPayCheckout === 'undefined' ) {
 			alert( 'ZevPay SDK not loaded. Please refresh the page.' );
@@ -97,8 +109,8 @@
 			firstName: params.firstName || '',
 			lastName: params.lastName || '',
 			metadata: params.metadata ? JSON.parse( params.metadata ) : {},
-			onSuccess: function( response ) {
-				handleSuccess( response );
+			onSuccess: function() {
+				handleSuccess();
 			},
 			onClose: function() {
 				setButtonState( false );
@@ -106,9 +118,17 @@
 			}
 		};
 
-		// Add payment methods if configured.
-		if ( params.paymentMethods && params.paymentMethods !== 'all' ) {
-			checkoutConfig.paymentMethods = params.paymentMethods;
+		// Narrow payment methods only when the store chose some the SDK can
+		// narrow to; otherwise the merchant's ZevPay settings decide (this is
+		// what lets mobile money and PalmPay appear).
+		var methods = toList( params.paymentMethods );
+		if ( methods.length ) {
+			checkoutConfig.paymentMethods = methods;
+		}
+
+		var cryptoAssets = toList( params.cryptoAssets );
+		if ( cryptoAssets.length ) {
+			checkoutConfig.cryptoAssets = cryptoAssets;
 		}
 
 		try {
@@ -123,19 +143,16 @@
 	/**
 	 * Handle a successful payment from the modal.
 	 */
-	function handleSuccess( response ) {
+	function handleSuccess() {
 		blockPage();
 
-		var sessionId = response.session_id || response.sessionId || '';
-		var reference = response.reference || '';
-
+		// The server verifies by the reference stored on the order, so
+		// nothing from the modal's success payload is sent or trusted.
 		$.ajax( {
 			url: params.ajaxUrl,
 			method: 'POST',
 			contentType: 'application/json',
 			data: JSON.stringify( {
-				session_id: sessionId,
-				reference: reference,
 				order_id: params.orderId,
 				nonce: params.nonce
 			} ),
