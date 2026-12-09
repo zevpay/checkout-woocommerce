@@ -246,6 +246,17 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 				'default'     => '',
 				'placeholder' => 'USDT:TRON, USDC',
 			),
+			'autocomplete_orders'  => array(
+				'title'       => __( 'Auto-complete Orders', 'zevpay-checkout-for-woocommerce' ),
+				'type'        => 'select',
+				'description' => __( 'Mark paid orders Completed instead of Processing. Use it for digital products, services or anything with nothing to ship. WooCommerce already completes orders that only contain virtual, downloadable products.', 'zevpay-checkout-for-woocommerce' ),
+				'default'     => 'no',
+				'options'     => array(
+					'no'      => __( 'Off (paid orders stay Processing)', 'zevpay-checkout-for-woocommerce' ),
+					'virtual' => __( 'Orders where every item is virtual', 'zevpay-checkout-for-woocommerce' ),
+					'all'     => __( 'All paid orders', 'zevpay-checkout-for-woocommerce' ),
+				),
+			),
 			'pass_order_details'   => array(
 				'title'       => __( 'Pass Order Details', 'zevpay-checkout-for-woocommerce' ),
 				'label'       => __( 'Send order details to ZevPay hosted checkout (Standard mode)', 'zevpay-checkout-for-woocommerce' ),
@@ -1024,6 +1035,31 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 	}
 
 	/**
+	 * Move a just-paid order from Processing to Completed when the merchant
+	 * turned auto-complete on. Runs only after a verified payment, so an
+	 * on-hold or mismatched order is never completed.
+	 *
+	 * @param WC_Order $order Order instance.
+	 */
+	protected function maybe_autocomplete_order( WC_Order $order ) {
+		$mode = $this->get_option( 'autocomplete_orders', 'no' );
+		if ( 'no' === $mode || 'processing' !== $order->get_status() ) {
+			return;
+		}
+
+		if ( 'virtual' === $mode ) {
+			foreach ( $order->get_items() as $item ) {
+				$product = is_callable( array( $item, 'get_product' ) ) ? $item->get_product() : null;
+				if ( ! $product || ! $product->is_virtual() ) {
+					return;
+				}
+			}
+		}
+
+		$order->update_status( 'completed', __( 'Order auto-completed after ZevPay payment.', 'zevpay-checkout-for-woocommerce' ) );
+	}
+
+	/**
 	 * Finalize the WooCommerce order after a successful payment.
 	 *
 	 * @param WC_Order $order       Order instance.
@@ -1097,6 +1133,7 @@ class ZevPay_Checkout_Gateway extends WC_Payment_Gateway {
 		/* translators: %s: ZevPay transaction reference. */
 		$order->add_order_note( sprintf( __( 'ZevPay Checkout payment completed. Reference: %s', 'zevpay-checkout-for-woocommerce' ), $reference ) );
 		$order->payment_complete( $reference );
+		$this->maybe_autocomplete_order( $order );
 
 		if ( function_exists( 'WC' ) && isset( WC()->cart ) && WC()->cart ) {
 			WC()->cart->empty_cart();

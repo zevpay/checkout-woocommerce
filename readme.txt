@@ -4,7 +4,7 @@ Tags: payments, payment gateway, nigeria, bank transfer, woocommerce
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -98,6 +98,9 @@ Create a merchant account at [zevpaycheckout.com](https://zevpaycheckout.com), c
 
 == Changelog ==
 
+= 1.2.0 =
+* New: Auto-complete Orders setting. Mark paid orders Completed instead of Processing, for all orders or only orders where every item is virtual. Useful for digital products and services
+
 = 1.1.0 =
 * New: multi-currency support (NGN, USD, KES, GHS, TZS, ZMW, MWK, MZN, CDF, XOF, XAF, UGX, RWF), with correct amounts for zero-decimal currencies
 * New: PalmPay, mobile money and crypto payment methods, plus an optional crypto asset filter
@@ -117,6 +120,9 @@ Create a merchant account at [zevpaycheckout.com](https://zevpaycheckout.com), c
 * HPOS compatibility
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Adds an Auto-complete Orders setting for stores selling digital products and services.
 
 = 1.1.0 =
 Security release with new currencies and payment methods. Please update: fixes a payment verification issue in inline checkout.

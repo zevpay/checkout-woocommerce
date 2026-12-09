@@ -3,7 +3,7 @@
  * Plugin Name:       ZevPay Checkout for WooCommerce
  * Plugin URI:        https://docs.zevpaycheckout.com/sdks/woocommerce
  * Description:       Accept bank transfer, PayID, card, PalmPay, mobile money and crypto payments with ZevPay Checkout. Supports inline modal and standard (redirect) checkout flows.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            ZevPay
@@ -19,7 +19,7 @@
 
 defined('ABSPATH') || exit;
 
-define('ZEVPAY_CHECKOUT_VERSION', '1.1.0');
+define('ZEVPAY_CHECKOUT_VERSION', '1.2.0');
 define('ZEVPAY_CHECKOUT_MAIN_FILE', __FILE__);
 define('ZEVPAY_CHECKOUT_PATH', plugin_dir_path(__FILE__));
 define('ZEVPAY_CHECKOUT_URL', plugins_url('', __FILE__));
