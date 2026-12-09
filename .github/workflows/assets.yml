@@ -23,8 +23,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A release commit changes readme.txt along with the code. This
+      # action refuses whenever the code differs from what is on wp.org,
+      # so it would fail on every release. The release itself (deploy.yml,
+      # on the version tag) ships readme.txt with the code, so skip until
+      # the readme's Stable tag has been tagged.
+      - name: Skip until the Stable tag is released
+        id: gate
+        run: |
+          stable=$(grep -m1 -i '^Stable tag:' readme.txt | awk '{print $3}')
+          if git rev-parse -q --verify "refs/tags/$stable" >/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Stable tag $stable is not tagged yet. Push the $stable tag to release; deploy.yml ships readme.txt with it."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Update readme & assets
+        if: steps.gate.outputs.run == 'true'
         uses: 10up/action-wordpress-plugin-asset-update@stable
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
